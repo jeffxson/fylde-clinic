@@ -76,7 +76,9 @@ export function computeTotals(
     if (!product) throw new Error(`Unknown product ${line.productId}`);
     const lineTotal = Number(line.unitPrice) * line.quantity;
     subtotal += lineTotal;
-    vat += (lineTotal * product.vatRate) / 100;
+    // Prices INCLUDE VAT, so the VAT inside a price is
+    // price * rate / (100 + rate). For 20% that is one sixth of the price.
+    vat += (lineTotal * product.vatRate) / (100 + product.vatRate);
   }
   const total = subtotal + delivery;
   return {

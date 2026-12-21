@@ -89,3 +89,24 @@ describe("lastSinglePenDispatch", () => {
     expect(lastSinglePenDispatch([order(1, 1, null)], db.products)).toBeNull();
   });
 });
+
+// Bug 3: VAT was worked out as if it were added on top of the price
+describe("computeTotals VAT (prices include VAT)", () => {
+  it("VAT inside two 20% items is 4.00, not 4.80", () => {
+    resetDb();
+    const t = computeTotals([{ productId: 3, quantity: 2, unitPrice: "12.00" }], db.products, "4.99");
+    expect(t.vat).toBe("4.00");
+  });
+  it("mixed basket: only the 20% item has VAT", () => {
+    resetDb();
+    const t = computeTotals(
+      [
+        { productId: 1, quantity: 1, unitPrice: "149.00" }, // pen, 0% VAT
+        { productId: 4, quantity: 1, unitPrice: "3.50" }, // sharps bin, 20% VAT
+      ],
+      db.products,
+      "4.99",
+    );
+    expect(t.vat).toBe("0.58"); // 3.50 / 6 = 0.583...
+  });
+});

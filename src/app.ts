@@ -122,6 +122,11 @@ app.post("/webhooks/payment", async (c) => {
   if (!order) return c.json({ error: "Not found" }, 404);
 
   if (parsed.data.status === "paid") {
+    // Idempotency: providers resend webhooks. Only a pending order can become
+    // paid. A repeat (or a late retry for a dispatched order) changes nothing
+    // and still gets 200, so the provider stops retrying.
+    if (order.status !== "pending") return c.json({ ok: true });
+
     order.status = "paid";
     order.paymentId = parsed.data.paymentId;
 

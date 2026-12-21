@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { app } from "../src/app";
-import { resetDb } from "../src/db";
+import { app, WEBHOOK_SECRET } from "../src/app";
+import { db, resetDb } from "../src/db";
 
 beforeEach(() => resetDb());
 
@@ -66,6 +66,47 @@ describe("order privacy", () => {
   it("needs a logged-in user", async () => {
     const order = await placeOrder("u_alice");
     const res = await app.request(`/orders/${order.id}`);
+    expect(res.status).toBe(401);
+  });
+});
+
+// Bug 6: the same "paid" webhook arriving twice was processed twice
+describe("payment webhook retries", () => {
+  const placeOrder = async (userId: string) => {
+    const res = await post("/orders", { lines: [{ productId: 1, quantity: 1 }] }, { "x-user-id": userId });
+    return ((await res.json()) as { data: { id: number } }).data;
+  };
+  const payWebhook = (orderId: number, paymentId = "pay_1") =>
+    post("/webhooks/payment", { orderId, paymentId, status: "paid" }, { "x-webhook-secret": WEBHOOK_SECRET });
+  const credit = (id: string) => db.users.find((u) => u.id === id)?.credit;
+
+  it("marks the order paid and gives the referrer GBP 5", async () => {
+    const order = await placeOrder("u_bob");
+    expect((await payWebhook(order.id)).status).toBe(200);
+    expect(db.orders[0]?.status).toBe("paid");
+    expect(credit("u_alice")).toBe("5.00");
+  });
+  it("does not pay the reward again when the same webhook arrives twice", async () => {
+    const order = await placeOrder("u_bob");
+    await payWebhook(order.id);
+    const repeat = await payWebhook(order.id);
+    expect(repeat.status).toBe(200);
+    expect(credit("u_alice")).toBe("5.00");
+  });
+  it("does not move a dispatched order back to paid on a late retry", async () => {
+    const order = await placeOrder("u_bob");
+    await payWebhook(order.id);
+    db.orders[0]!.status = "dispatched";
+    await payWebhook(order.id);
+    expect(db.orders[0]?.status).toBe("dispatched");
+  });
+  it("rejects a webhook with the wrong secret", async () => {
+    const order = await placeOrder("u_bob");
+    const res = await post(
+      "/webhooks/payment",
+      { orderId: order.id, paymentId: "x", status: "paid" },
+      { "x-webhook-secret": "wrong" },
+    );
     expect(res.status).toBe(401);
   });
 });

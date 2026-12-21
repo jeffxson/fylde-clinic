@@ -16,6 +16,16 @@ describe("isPriceLockActive", () => {
     const dispatched = new Date(now.getTime() - 25 * DAY - 60 * 60 * 1000);
     expect(isPriceLockActive(dispatched, now)).toBe(false);
   });
+  // Bug 1: whole-day rounding kept the lock open until almost 26 days
+  it("is still on 1 minute before 25 days", () => {
+    expect(isPriceLockActive(new Date(now.getTime() - 25 * DAY + 60_000), now)).toBe(true);
+  });
+  it("is off at exactly 25 days", () => {
+    expect(isPriceLockActive(new Date(now.getTime() - 25 * DAY), now)).toBe(false);
+  });
+  it("is off 25 days and 23 hours after dispatch", () => {
+    expect(isPriceLockActive(new Date(now.getTime() - 25 * DAY - 23 * 60 * 60 * 1000), now)).toBe(false);
+  });
 });
 
 describe("computeTotals", () => {

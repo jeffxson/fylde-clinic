@@ -45,3 +45,27 @@ describe("API", () => {
     expect(res.status).toBe(400);
   });
 });
+
+// Bug 5: any logged-in customer could read any order by changing the id
+describe("order privacy", () => {
+  const placeOrder = async (userId: string) => {
+    const res = await post("/orders", { lines: [{ productId: 1, quantity: 1 }] }, { "x-user-id": userId });
+    return ((await res.json()) as { data: { id: number } }).data;
+  };
+
+  it("lets the owner see their own order", async () => {
+    const order = await placeOrder("u_alice");
+    const res = await app.request(`/orders/${order.id}`, { headers: { "x-user-id": "u_alice" } });
+    expect(res.status).toBe(200);
+  });
+  it("hides another customer's order with a 404", async () => {
+    const order = await placeOrder("u_alice");
+    const res = await app.request(`/orders/${order.id}`, { headers: { "x-user-id": "u_bob" } });
+    expect(res.status).toBe(404);
+  });
+  it("needs a logged-in user", async () => {
+    const order = await placeOrder("u_alice");
+    const res = await app.request(`/orders/${order.id}`);
+    expect(res.status).toBe(401);
+  });
+});

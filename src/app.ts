@@ -53,7 +53,9 @@ const createOrderSchema = z.object({
 
 app.post("/orders", async (c) => {
   const userId = c.get("userId");
-  const parsed = createOrderSchema.safeParse(await c.req.json().catch(() => null));
+  const parsed = createOrderSchema.safeParse(
+    await c.req.json().catch(() => null),
+  );
   if (!parsed.success) return c.json({ error: "Invalid body" }, 400);
 
   const history = db.orders.filter((o) => o.userId === userId);
@@ -65,7 +67,8 @@ app.post("/orders", async (c) => {
   const lines: OrderLine[] = [];
   for (const l of parsed.data.lines) {
     const product = db.products.find((p) => p.id === l.productId);
-    if (!product) return c.json({ error: `Unknown product ${l.productId}` }, 400);
+    if (!product)
+      return c.json({ error: `Unknown product ${l.productId}` }, 400);
     lines.push({
       productId: product.id,
       quantity: l.quantity,
@@ -90,8 +93,11 @@ app.post("/orders", async (c) => {
 
 // View one order
 app.get("/orders/:id", (c) => {
+  const userId = c.get("userId");
   const id = Number(c.req.param("id"));
-  const order = db.orders.find((o) => o.id === id);
+  // Only the owner may see an order (patient health data). Someone else's
+  // order gets the same 404 as a missing one, so order ids can't be probed.
+  const order = db.orders.find((o) => o.id === id && o.userId === userId);
   if (!order) return c.json({ error: "Not found" }, 404);
   return c.json({ data: order });
 });
@@ -123,7 +129,9 @@ app.post("/webhooks/payment", async (c) => {
     if (customer?.referredBy) {
       const referrer = db.users.find((u) => u.id === customer.referredBy);
       if (referrer) {
-        referrer.credit = (Number(referrer.credit) + REFERRAL_REWARD).toFixed(2);
+        referrer.credit = (Number(referrer.credit) + REFERRAL_REWARD).toFixed(
+          2,
+        );
       }
     }
   }

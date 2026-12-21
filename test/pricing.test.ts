@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { db, resetDb } from "../src/db";
-import { computeTotals, isPriceLockActive } from "../src/lib/pricing";
+import { computeTotals, isPriceLockActive, lastSinglePenDispatch } from "../src/lib/pricing";
+import type { Order } from "../src/types";
 
 const DAY = 24 * 60 * 60 * 1000;
 const now = new Date("2027-01-20T10:00:00Z");
@@ -53,5 +54,38 @@ describe("computeTotals", () => {
     );
     expect(t.vat).toBe("2.00");
     expect(t.total).toBe("16.99");
+  });
+});
+
+// Bug 2: returned the first (oldest) matching dispatch, not the latest
+describe("lastSinglePenDispatch", () => {
+  const order = (id: number, productId: number, dispatchedAt: Date | null): Order => ({
+    id, userId: "u_alice", status: dispatchedAt ? "dispatched" : "paid",
+    lines: [{ productId, quantity: 1, unitPrice: "149.00" }],
+    subtotal: "149.00", vat: "0.00", delivery: "4.99", total: "153.99",
+    createdAt: new Date(0), dispatchedAt, paymentId: "p",
+  });
+
+  it("returns the most recent single-pen dispatch", () => {
+    resetDb();
+    const older = new Date("2026-11-01T10:00:00Z");
+    const newer = new Date("2027-01-10T10:00:00Z");
+    expect(lastSinglePenDispatch([order(1, 1, older), order(2, 1, newer)], db.products)).toEqual(newer);
+  });
+
+  it("ignores non-pen orders and orders not yet dispatched", () => {
+    resetDb();
+    const penDate = new Date("2026-11-01T10:00:00Z");
+    const orders = [
+      order(1, 1, penDate),
+      order(2, 3, new Date("2027-01-10T10:00:00Z")), // vitamin D, not a pen
+      order(3, 1, null), // pen, but not dispatched yet
+    ];
+    expect(lastSinglePenDispatch(orders, db.products)).toEqual(penDate);
+  });
+
+  it("returns null when nothing has been dispatched", () => {
+    resetDb();
+    expect(lastSinglePenDispatch([order(1, 1, null)], db.products)).toBeNull();
   });
 });

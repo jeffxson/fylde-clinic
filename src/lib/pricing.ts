@@ -80,11 +80,13 @@ export function computeTotals(
     // price * rate / (100 + rate). For 20% that is one sixth of the price.
     vat += (lineTotal * product.vatRate) / (100 + product.vatRate);
   }
-  const total = subtotal + delivery;
+  // `delivery` is a string like "4.99". Without Number(), + glues the two
+  // together as text: 109 + "4.99" = "1094.99".
+  const total = subtotal + Number(delivery);
   return {
     subtotal: subtotal.toFixed(2),
     vat: vat.toFixed(2),
     delivery,
-    total: String(total),
+    total: total.toFixed(2),
   };
 }

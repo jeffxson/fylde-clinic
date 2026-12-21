@@ -110,3 +110,17 @@ describe("computeTotals VAT (prices include VAT)", () => {
     expect(t.vat).toBe("0.58"); // 3.50 / 6 = 0.583...
   });
 });
+
+// Bug 4: total joined subtotal and delivery as text, and wasn't 2 decimals
+describe("computeTotals total", () => {
+  it("adds delivery as a number to a two-item order", () => {
+    resetDb();
+    const t = computeTotals([{ productId: 3, quantity: 2, unitPrice: "12.00" }], db.products, "4.99");
+    expect(t.total).toBe("28.99");
+  });
+  it("always gives the total with 2 decimals", () => {
+    resetDb();
+    const t = computeTotals([{ productId: 4, quantity: 2, unitPrice: "3.50" }], db.products, "5.00");
+    expect(t.total).toBe("12.00");
+  });
+});

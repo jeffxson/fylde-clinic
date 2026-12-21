@@ -140,3 +140,17 @@ describe("referral reward is paid once", () => {
     expect(credit("u_alice")).toBe("0.00");
   });
 });
+
+// Bug 8: any number was accepted as a quantity
+describe("order quantity validation", () => {
+  for (const quantity of [0, -1, 1.5]) {
+    it(`rejects quantity ${quantity}`, async () => {
+      const res = await post("/orders", { lines: [{ productId: 1, quantity }] }, { "x-user-id": "u_alice" });
+      expect(res.status).toBe(400);
+    });
+  }
+  it("accepts a normal quantity of 2", async () => {
+    const res = await post("/orders", { lines: [{ productId: 3, quantity: 2 }] }, { "x-user-id": "u_alice" });
+    expect(res.status).toBe(201);
+  });
+});

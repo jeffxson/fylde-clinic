@@ -127,11 +127,20 @@ app.post("/webhooks/payment", async (c) => {
     // and still gets 200, so the provider stops retrying.
     if (order.status !== "pending") return c.json({ ok: true });
 
+    // Has this customer had an order paid before this one?
+    const hadPaidOrder = db.orders.some(
+      (o) =>
+        o.userId === order.userId &&
+        o.id !== order.id &&
+        (o.status === "paid" || o.status === "dispatched"),
+    );
+
     order.status = "paid";
     order.paymentId = parsed.data.paymentId;
 
     const customer = db.users.find((u) => u.id === order.userId);
-    if (customer?.referredBy) {
+    // Referral reward only for the referred customer's FIRST paid order.
+    if (customer?.referredBy && !hadPaidOrder) {
       const referrer = db.users.find((u) => u.id === customer.referredBy);
       if (referrer) {
         referrer.credit = (Number(referrer.credit) + REFERRAL_REWARD).toFixed(

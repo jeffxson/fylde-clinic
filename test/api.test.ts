@@ -110,3 +110,33 @@ describe("payment webhook retries", () => {
     expect(res.status).toBe(401);
   });
 });
+
+// Bug 7: the referral reward was paid on every order, not just the first
+describe("referral reward is paid once", () => {
+  const placeOrder = async (userId: string) => {
+    const res = await post("/orders", { lines: [{ productId: 1, quantity: 1 }] }, { "x-user-id": userId });
+    return ((await res.json()) as { data: { id: number } }).data;
+  };
+  const payWebhook = (orderId: number, paymentId: string) =>
+    post("/webhooks/payment", { orderId, paymentId, status: "paid" }, { "x-webhook-secret": WEBHOOK_SECRET });
+  const credit = (id: string) => db.users.find((u) => u.id === id)?.credit;
+
+  it("does not pay the referrer for the referred customer's second order", async () => {
+    const first = await placeOrder("u_bob");
+    await payWebhook(first.id, "pay_1");
+    const second = await placeOrder("u_bob");
+    await payWebhook(second.id, "pay_2");
+    expect(credit("u_alice")).toBe("5.00");
+  });
+  it("still pays if the first order failed and the second is the first paid", async () => {
+    await placeOrder("u_bob"); // never paid
+    const second = await placeOrder("u_bob");
+    await payWebhook(second.id, "pay_2");
+    expect(credit("u_alice")).toBe("5.00");
+  });
+  it("gives no reward to a customer who wasn't referred", async () => {
+    const order = await placeOrder("u_alice");
+    await payWebhook(order.id, "pay_1");
+    expect(credit("u_alice")).toBe("0.00");
+  });
+});
